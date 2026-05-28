@@ -118,7 +118,7 @@ VK-Video-Download/
 ## Описание файлов
 
 | Файл / Папка           | Описание                       |
-| ---------------------- | ------------------------------ |
+|------------------------|--------------------------------|
 | `vk_video_download.py` | Основной скрипт приложения     |
 | `theme/`               | Тема оформления, стили, иконки |
 | `ffmpeg/`              | FFmpeg для обработки видео     |
@@ -249,7 +249,7 @@ pyinstaller --onefile --windowed --name=video_downloader --icon=theme/icon.ico -
 
 ## Темы оформления
 
-* Azure ttk Theme
+* [Azure ttk Theme от rdbende](https://github.com/rdbende/Azure-ttk-theme)
 
 ---
 
@@ -263,7 +263,7 @@ pyinstaller --onefile --windowed --name=video_downloader --icon=theme/icon.ico -
 
 # ❤️ Credits
 
-Оригинальный проект: blyamur
+Оригинальный проект: [blyamur](https://github.com/blyamur/VK-Video-Download)
 
 Данный репозиторий является форком с дополнительными улучшениями и встроенным `ffmpeg`.
 
