@@ -1,6 +1,6 @@
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox, Menu
+from tkinter import ttk, messagebox, Menu, PhotoImage
 import webbrowser
 import yt_dlp
 import requests
@@ -13,13 +13,6 @@ import datetime
 import re
 import sys
 import time
-import platform
-
-# https://vk.com/video-87011294_456249654     | example for vk.com
-# https://vkvideo.ru/video-50804569_456239864     | example for vkvideo.ru
-# https://my.mail.ru/v/hi-tech_mail/video/_groupvideo/437.html     | example for my.mail.ru
-# https://rutube.ru/video/a16f1e575e114049d0e4d04dc7322667/     | example for rutube.ru
-# FromRussiaWithLove | Mons (https://github.com/blyamur/VK-Video-Download/)  | ver. 1.8 | "non-commercial use only, for personal use"
 
 # Настройка логирования
 logging.basicConfig(
@@ -34,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 currentVersion = '2.0'
 
+def resource_path(relative_path):
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.abspath('.'), relative_path)
 
 class App(ttk.Frame):
     def __init__(self, parent):
@@ -55,8 +52,8 @@ class App(ttk.Frame):
         # прогресс/состояние
         self.progress_lock = threading.Lock()
         self.download_progress = {}  # thread_id -> text
-        self.stop_flags = {}         # thread_id -> threading.Event()
-        self.outtmpl_map = {}        # thread_id -> outtmpl
+        self.stop_flags = {}  # thread_id -> threading.Event()
+        self.outtmpl_map = {}  # thread_id -> outtmpl
         self.active_downloads = set()
 
         self.has_activity = False
@@ -122,8 +119,8 @@ class App(ttk.Frame):
                 if fn.endswith((".part", ".ytdl", ".tmp")) or ".part" in fn:
                     try:
                         os.remove(full)
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.error(f"[{thread_id}] cleanup_temp_files error: {e}")
 
         except Exception as e:
             logger.warning(f"[{thread_id}] cleanup_temp_files error: {e}")
@@ -144,7 +141,7 @@ class App(ttk.Frame):
         )
         self.label.grid(row=0, column=0, padx=0, pady=10, sticky="n")
 
-        self.entry_nm = ttk.Entry(self.widgets_frame, font=("Calibri 22"))
+        self.entry_nm = ttk.Entry(self.widgets_frame, font="Calibri 22")
         self.entry_nm.insert(tk.END, str(''))
         self.entry_nm.grid(
             row=1, column=0, columnspan=10,
@@ -261,13 +258,13 @@ class App(ttk.Frame):
         self.status_label = ttk.Label(
             self.widgets_frame,
             text="Готов к загрузке",
-            justify="left",
+            justify="center",
             anchor="w",
             font=("-size", 10, "-weight", "normal"),
             wraplength=650,
             foreground="#aaaaaa"
         )
-        self.status_label.grid(row=5, column=0, padx=20, pady=(5, 5), sticky="ew")
+        self.status_label.grid(row=5, column=0, padx=20, pady=(5, 5))
 
         # --- Кнопки: About, Версия, Donate ---
         self.copy_frame = ttk.Frame(self, padding=(0, 0, 0, 10))
@@ -281,7 +278,8 @@ class App(ttk.Frame):
         )
         self.UrlButton.grid(row=1, column=4, padx=20, pady=0, columnspan=2, sticky="w")
 
-        self.UrlButton = ttk.Button(self.copy_frame, text="Donate", style="Url.TButton", command=self.donate)
+        self.UrlButton = ttk.Button(self.copy_frame, text="Change theme", style="Url.TButton",
+                                    command=self.change_theme)
         self.UrlButton.grid(row=1, column=7, padx=20, pady=0, columnspan=2, sticky="w")
 
     def on_tree_click(self, event):
@@ -331,13 +329,17 @@ class App(ttk.Frame):
         try:
             keycode = event.keycode
             if keycode == 67:
-                self.copy_text(); return "break"
+                self.copy_text()
+                return "break"
             elif keycode == 86:
-                self.paste_text(); return "break"
+                self.paste_text()
+                return "break"
             elif keycode == 88:
-                self.cut_text(); return "break"
+                self.cut_text()
+                return "break"
             elif keycode == 65:
-                self.select_all(); return "break"
+                self.select_all()
+                return "break"
         except Exception as e:
             self.set_status_error(f"Ошибка: {str(e)}")
             return "break"
@@ -359,35 +361,49 @@ class App(ttk.Frame):
         return "break"
 
     def openweb(self):
-        webbrowser.open_new_tab('https://github.com/blyamur/VK-Video-Download')
-
-    def donate(self):
-        webbrowser.open_new_tab('https://yoomoney.ru/to/41001158104834')
+        try:
+            webbrowser.open_new_tab('https://github.com/jokeyprog/video_downloader')
+        except Exception as e:
+            self.set_status_error(f"Ошибка: {str(e)}")
 
     def checkUpdate(self, method='Button'):
         try:
             logger.info("Проверка обновлений")
-            github_page = requests.get('https://raw.githubusercontent.com/blyamur/VK-Video-Download/main/README.md')
-            github_page_html = str(github_page.content).split()
-            version = None
-            for i in range(0, 9):
-                try:
-                    idx = github_page_html.index(f'1.{i}')
-                    version = github_page_html[idx]
-                    break
-                except ValueError:
-                    continue
-
+            response = requests.get("https://api.github.com/repos/jokeyprog/video_downloader/releases/latest")
+            version = response.json()["tag_name"]
+            # github_page = requests.get('https://raw.githubusercontent.com/jokeyprog/video_downloader/master/'
+            #                            'README.md')
+            # github_page_HTML = str(github_page.content).split()
+            # version = None
+            # for i in range(0, 9):
+            #     try:
+            #         idx = github_page_html.index(f'1.{i}')
+            #         version = github_page_html[idx]
+            #         break
+            #     except ValueError:
+            #         print('eqwqe')
+            #         continue
             if version and float(version) > float(currentVersion):
                 update = messagebox.askyesno("Обновление", f"Доступна версия {version}. Обновиться?")
                 if update:
-                    webbrowser.open_new_tab('https://github.com/blyamur/VK-Video-Download')
+                    webbrowser.open_new_tab('https://github.com/jokeyprog/video_downloader/releases/latest')
             elif method == 'Button':
                 messagebox.showinfo("Обновления", "Нет новых версий")
         except Exception as e:
             logger.error(f"Ошибка проверки: {e}")
 
-    # ------------------ downloads ------------------
+    def change_theme(self):
+        # NOTE: The theme's real name is azure-<mode>
+        try:
+            if root.tk.call("ttk::style", "theme", "use") == "azure-dark":
+                # Set light theme
+                root.tk.call("set_theme", "light")
+            else:
+                # Set dark theme
+                root.tk.call("set_theme", "dark")
+        except Exception as e:
+            self.status_label.configure(text="Не найдена папка с темами")
+            logging.error(e)
 
     def get_directory_string(self):
         try:
@@ -425,7 +441,6 @@ class App(ttk.Frame):
                     self.download_progress[thread_id] = "  0.0%"
 
                 self.tree.insert("", "end", iid=thread_id, values=(thread_id, short_url, "  0.0%", "✖"))
-
 
                 t = threading.Thread(target=self.download_video, args=(url, idx))
                 t.daemon = True
@@ -503,9 +518,25 @@ class App(ttk.Frame):
                     self.outtmpl_map[thread_id] = outtmpl
 
                 ydl_opts = {
+                    'format': 'bestvideo+bestaudio/best',
+                    'merge_output_format': 'mp4',
+                    'ffmpeg_location': resource_path('ffmpeg'),
+                    # 'postprocessor_args': ['-fflags', '+genpts', '-avoid_negative_ts', 'make_zero',
+                                           # '--cookies-from-browser'],
+                    # 'postprocessors': [{
+                    #     'key': 'FFmpegVideoConvertor',
+                    #     'preferedformat': 'mkv',
+                    # }],
+                    # 'postprocessors': [{
+                    #     'key': 'FFmpegExtractAudio',
+                    #     'preferredcodec': 'aac',
+                    #     'preferredquality': '192',
+                    # }],
+                    # 'keepvideo': True,
+
                     'outtmpl': outtmpl,
-                    'quiet': True,
-                    'no_warnings': True,
+                    'quiet': False,
+                    'no_warnings': False,
                     'logtostderr': False,
                     'progress_hooks': [self.make_progress_hook(thread_id)],
                 }
@@ -607,79 +638,43 @@ class App(ttk.Frame):
     def on_enter_pressed(self, event):
         self.get_directory_string()
 
+def main(root):
+    w = root.winfo_screenwidth() // 2 - 200
+    h = root.winfo_screenheight() // 2 - 200
+    root.geometry(f'720x480+{w}+{h}')
+    root.resizable(False, False)
+    root.title("Скачать видео")
+    try:
+        icon = PhotoImage(file=resource_path("theme/icon.png"))
+        root.iconphoto(False, icon)
+        root.iconbitmap(resource_path("theme/icon.ico"))
+        root.tk.call("source", resource_path("theme/azure.tcl"))
+        root.tk.call("set_theme", "dark")
+    except Exception as e:
+        logging.error(e)
+
+    app = App(root)
+    app.pack(fill="both", expand=True)
+    root.update()
+    logger.info("Приложение запущено")
+
+    def on_closing():
+        root.destroy()
+        sys.exit(0)
+
+    root.protocol("WM_DELETE_WINDOW", on_closing)
+
+    root.mainloop()
+
 
 if __name__ == "__main__":
     try:
-        # Определяем операционную систему
-        system = platform.system()
-        is_linux = system == 'Linux'
-        
-        if is_linux:
-            logger.info("Запуск приложения под Linux")
-        
-        # Определяем абсолютный путь к директории скрипта
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        theme_dir = os.path.join(script_dir, 'theme')
-        theme_file = os.path.join(theme_dir, 'vk_theme.tcl')
-        icon_ico = os.path.join(theme_dir, 'icon.ico')
-        icon_png = os.path.join(script_dir, 'icon.png')
-        
-        if not os.path.exists(theme_file):
-            raise FileNotFoundError(f"Файл темы не найден: {theme_file}")
-
+        if not os.path.exists(resource_path('theme/vk_theme.tcl')):
+            raise FileNotFoundError("Файл темы не найден: theme/vk_theme.tcl")
+        if not os.path.exists(resource_path('theme/icon.ico')):
+            raise FileNotFoundError("Файл иконки не найден: theme/icon.ico")
         root = tk.Tk()
-        w = root.winfo_screenwidth() // 2 - 200
-        h = root.winfo_screenheight() // 2 - 200
-        root.geometry(f'720x430+{w}+{h}')
-        root.resizable(False, False)
-        root.title("Скачать видео с VK.com")
-        
-        # Попытка загрузить иконку (поддержка разных платформ)
-        icon_loaded = False
-        # Сначала пробуем .ico (Windows)
-        if os.path.exists(icon_ico):
-            try:
-                root.iconbitmap(icon_ico)
-                icon_loaded = True
-                if is_linux:
-                    logger.info("Иконка загружена из .ico файла")
-            except Exception as e:
-                if is_linux:
-                    logger.warning(f"Не удалось загрузить иконку .ico (Linux не поддерживает .ico напрямую): {e}")
-                else:
-                    logger.warning(f"Не удалось загрузить иконку .ico: {e}")
-        
-        # Если .ico не сработал, пробуем PNG (Linux)
-        if not icon_loaded and os.path.exists(icon_png):
-            try:
-                icon_image = tk.PhotoImage(file=icon_png)
-                root.iconphoto(True, icon_image)
-                # Сохраняем ссылку, чтобы изображение не было удалено сборщиком мусора
-                root.icon_image = icon_image
-                icon_loaded = True
-                if is_linux:
-                    logger.info("Иконка загружена из .png файла (Linux)")
-            except Exception as e:
-                logger.warning(f"Не удалось загрузить иконку .png: {e}")
-        
-        if not icon_loaded:
-            logger.warning("Иконка не загружена, приложение продолжит работу без иконки")
-        
-        root.tk.call("source", theme_file)
-        root.tk.call("set_theme", "light")
-
-        app = App(root)
-        app.pack(fill="both", expand=True)
-        root.update()
-        logger.info("Приложение запущено")
-
-        def on_closing():
-            root.destroy()
-            sys.exit(0)
-
-        root.protocol("WM_DELETE_WINDOW", on_closing)
-
-        root.mainloop()
+        main(root)
 
     except Exception as e:
         logger.error(f"Ошибка запуска: {e}")
